@@ -297,6 +297,7 @@ function App() {
   const workspacePathRef = useRef(workspacePath);
   const activePathRef = useRef(activePath);
   const articleRef = useRef<HTMLElement | null>(null);
+  const readerScrollPositions = useRef(new Map<string, { top: number; left: number }>());
   const readerMenuRef = useRef<Menu | null>(null);
   const pendingPaths = useRef(new Set<string>());
   const stalePaths = useRef(new Set<string>());
@@ -305,6 +306,10 @@ function App() {
 
   useEffect(() => {
     tabsRef.current = tabs;
+    const openKeys = new Set(tabs.map((tab) => pathKey(tab.path)));
+    for (const key of readerScrollPositions.current.keys()) {
+      if (!openKeys.has(key)) readerScrollPositions.current.delete(key);
+    }
   }, [tabs]);
   useEffect(() => {
     workspacePathRef.current = workspacePath;
@@ -608,6 +613,18 @@ function App() {
   const activeTab = tabs.find(
     (tab) => pathKey(tab.path) === pathKey(activePath ?? ""),
   );
+  const activeTabKey = activeTab ? pathKey(activeTab.path) : null;
+  const attachReaderScroll = useCallback((reader: HTMLDivElement | null) => {
+    if (!reader || activeTabKey === null) return;
+
+    const positions = readerScrollPositions.current;
+    const position = positions.get(activeTabKey);
+    if (position) reader.scrollTo({ ...position, behavior: "instant" });
+
+    return () => {
+      positions.set(activeTabKey, { top: reader.scrollTop, left: reader.scrollLeft });
+    };
+  }, [activeTabKey]);
   const renderedMarkdown = useMemo(
     () =>
       activeTab
@@ -624,7 +641,7 @@ function App() {
 
   const scrollToHeading = useCallback((id: string) => {
     const heading = articleRef.current?.querySelector<HTMLElement>(`#${id}`);
-    heading?.scrollIntoView({ behavior: "smooth", block: "start" });
+    heading?.scrollIntoView({ block: "start", inline: "nearest" });
   }, []);
 
   const exportPdf = useCallback(async () => {
@@ -855,6 +872,7 @@ function App() {
                 </label>
               </div>
               <div
+                key={activeTabKey}
                 className="reader-layout"
                 onContextMenu={(event) => {
                   if (!isTauri()) return;
@@ -862,7 +880,7 @@ function App() {
                   void openReaderMenu();
                 }}
               >
-                <div className="reader-scroll">
+                <div className="reader-scroll" ref={attachReaderScroll}>
                   <article
                     ref={articleRef}
                     className="markdown-body"
